@@ -2,7 +2,7 @@ import Foundation
 import Testing
 
 struct LANSpeedTestTests {
-    @Test func maximumResolutionUsesThe1440pProfileInTheSessionHeader() throws {
+    @Test func maximumResolutionKeepsTheRemotePlaySessionProfile() throws {
         let resolution = StreamResolution.maximum
         #expect(StreamResolution.allCases.first == resolution)
         #expect(resolution.size == VideoSize(width: 2560, height: 1440))
@@ -10,15 +10,13 @@ struct LANSpeedTestTests {
         #expect(StreamResolution.p1080.alias == "1080HQ")
         #expect(StreamResolution.p720.alias == "720HQ")
 
-        let header = DeviceInfo.header(osName: resolution.deviceProfile,
-                                       width: resolution.size.width, height: resolution.size.height)
-        let json = try #require(JSONSerialization.jsonObject(with: Data(header.utf8)) as? [String: Any])
+        let json = try #require(JSONSerialization.jsonObject(with: Data(DeviceInfo.remotePlayHeader.utf8)) as? [String: Any])
         let device = try #require(json["dev"] as? [String: Any])
         let display = try #require(device["displayInfo"] as? [String: Any])
         let dimensions = try #require(display["dimensions"] as? [String: Int])
         let os = try #require(device["os"] as? [String: String])
-        #expect(dimensions == ["widthInPixels": 2560, "heightInPixels": 1440])
-        #expect(os["name"] == "tizen")
+        #expect(dimensions == ["widthInPixels": 1920, "heightInPixels": 1080])
+        #expect(os["name"] == "windows")
     }
 
     @Test func tenSecondTestCalculatesWeightedTrafficAndPeak() throws {

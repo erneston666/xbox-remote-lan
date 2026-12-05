@@ -2,6 +2,21 @@ import Foundation
 
 /// gssv session endpoints: /v5/sessions/{home|cloud}/... (Greenlight player/src/server/index.ts + desktop xcloudapi.ts).
 struct SessionAPI {
+    enum ProvisioningError: LocalizedError {
+        case rejected(code: String?)
+        case timedOut
+
+        var errorDescription: String? {
+            switch self {
+            case .rejected(let code):
+                code.map { "Xbox no pudo preparar la sesión de juego remoto (\($0))." }
+                    ?? "Xbox no pudo preparar la sesión de juego remoto."
+            case .timedOut:
+                "Xbox aceptó la conexión, pero la consola no quedó lista para transmitir dentro del tiempo de espera."
+            }
+        }
+    }
+
     let baseURL: String
     let gsToken: String
     let deviceInfo: String
@@ -15,7 +30,7 @@ struct SessionAPI {
 
     private func url(_ suffix: String) -> String { baseURL + "/" + sessionPath + suffix }
 
-    mutating func play(target: String, locale: String, osName: String) async throws -> String {
+    mutating func play(target: String, locale: String) async throws -> String {
         let tz = TimeZone.current.secondsFromGMT() / 60
         let body: [String: Any] = [
             "clientSessionId": "",
@@ -23,7 +38,7 @@ struct SessionAPI {
             "systemUpdateGroup": "",
             "settings": ["nanoVersion": "V3;WebrtcTransport.dll", "enableOptionalDataCollection": false,
                          "enableTextToSpeech": false, "highContrast": 0, "locale": locale,
-                         "useIceConnection": false, "timezoneOffsetMinutes": tz, "sdkType": "web", "osName": osName],
+                         "useIceConnection": false, "timezoneOffsetMinutes": tz, "sdkType": "web", "osName": DeviceInfo.remotePlayOS],
             "serverId": target,
             "fallbackRegionNames": [],
         ]
@@ -57,29 +72,46 @@ struct SessionAPI {
                             transferToken: () async throws -> String,
                             onState: (String) async -> Void = { _ in }) async throws {
         var sentConnect = false
+        var lastState: String?
         for _ in 0..<maxPolls {
             try Task.checkCancellation()
             let s = try await state()
-            let state = s["state"] as? String ?? "?"
+            let state = Self.diagnosticCode(s["state"]) ?? "Unknown"
+            if state != lastState {
+                lastState = state
+                connectionEvent("Xbox provisioning state: \(state)")
+                await onState(state)
+            }
             switch state {
             case "Provisioned":
                 return
             case "Failed":
                 let details = s["errorDetails"] as? [String: Any]
-                throw HTTPError(status: 0, url: "state", body: (details?["message"] as? String) ?? (details?["code"] as? String) ?? "Session failed: \(s)")
+                let code = Self.diagnosticCode(details?["code"] ?? details?["errorCode"])
+                if let code { connectionEvent("Xbox provisioning error: \(code)") }
+                throw ProvisioningError.rejected(code: code)
             case "ReadyToConnect":
                 if !sentConnect {
                     sentConnect = true
-                    await onState(state)
                     try await connect(userToken: try await transferToken())
                     log("Session", "sent /connect transfer token")
                 }
             default:
-                await onState(state)
+                break
             }
             try await Task.sleep(nanoseconds: pollNanoseconds)
         }
-        throw HTTPError(status: 0, url: "state", body: "Timed out waiting for the session to be provisioned")
+        throw ProvisioningError.timedOut
+    }
+
+    static func diagnosticCode(_ value: Any?) -> String? {
+        guard let code = (value as? String) ?? (value as? Int).map(String.init),
+              !code.isEmpty, code.utf8.count <= 48,
+              code.utf8.allSatisfy({ byte in
+                  (48...57).contains(byte) || (65...90).contains(byte) || (97...122).contains(byte)
+                      || byte == 45 || byte == 95
+              }) else { return nil }
+        return code
     }
 
     func connect(userToken: String) async throws {

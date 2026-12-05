@@ -30,12 +30,6 @@ enum StreamResolution: String, CaseIterable, Identifiable {
         }
     }
 
-    var deviceProfile: String {
-        switch self {
-        case .maximum, .p1080: "tizen"
-        case .p720: "android"
-        }
-    }
 }
 
 struct VideoSize: Equatable {

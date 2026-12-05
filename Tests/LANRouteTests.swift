@@ -89,4 +89,12 @@ struct LANRouteTests {
             #expect(!SessionAPI.isHomeSessionPath(path))
         }
     }
+
+    @Test func sessionDiagnosticsOnlyExposeShortProviderCodes() {
+        #expect(SessionAPI.diagnosticCode("WaitingForResources") == "WaitingForResources")
+        #expect(SessionAPI.diagnosticCode(1234) == "1234")
+        #expect(SessionAPI.diagnosticCode("https://example.com/private") == nil)
+        #expect(SessionAPI.diagnosticCode(String(repeating: "a", count: 49)) == nil)
+        #expect(SessionAPI.ProvisioningError.timedOut.localizedDescription.contains("no quedó lista para transmitir"))
+    }
 }

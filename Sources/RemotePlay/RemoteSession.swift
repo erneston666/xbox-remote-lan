@@ -96,14 +96,12 @@ final class RemoteSession: ObservableObject {
             let access = try await account.homeAccess()
             try Task.checkCancellation()
             let startingResolution = resolution
-            let size = startingResolution.size
-            let profile = startingResolution.deviceProfile
-            let device = DeviceInfo.header(osName: profile, width: size.width, height: size.height)
-            let request = SessionAPI(baseURL: access.baseURL, gsToken: access.token, deviceInfo: device)
+            state = .connecting("Solicitando la sesión de juego a Xbox…")
+            let request = SessionAPI(baseURL: access.baseURL, gsToken: access.token, deviceInfo: DeviceInfo.remotePlayHeader)
             // Finish the start request even when the window closes so a created session can be deleted.
             let started = try await Task {
                 var api = request
-                _ = try await api.play(target: console.id, locale: Locale.preferredLanguages.first ?? "en-US", osName: profile)
+                _ = try await api.play(target: console.id, locale: Locale.preferredLanguages.first ?? "en-US")
                 return api
             }.value
             if !active {
@@ -111,7 +109,14 @@ final class RemoteSession: ObservableObject {
                 return
             }
             api = started
-            try await started.waitForProvisioned(maxPolls: 60, transferToken: account.transferToken)
+            connectionEvent("Xbox accepted the session request")
+            state = .connecting("Esperando que la Xbox prepare el juego remoto…")
+            try await started.waitForProvisioned(maxPolls: 60, transferToken: account.transferToken) { state in
+                if state == "ReadyToConnect" {
+                    self.state = .connecting("Confirmando el acceso a la Xbox…")
+                    connectionEvent("Xbox is ready to connect")
+                }
+            }
             try Task.checkCancellation()
             connectionEvent("Xbox session provisioned")
             startKeepalive(started)
