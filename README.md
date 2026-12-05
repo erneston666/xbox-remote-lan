@@ -43,7 +43,9 @@ El proyecto de Xcode está incluido. Si cambias la lista de archivos o los ajust
 | Internet cortado durante la partida | Corta Internet en el router sin apagar la LAN y comprueba si se mantienen la imagen, el sonido y el mando. |
 | Inicio sin Internet | Con Internet todavía cortado, cierra la app e intenta abrir una sesión nueva. Repite tras reiniciar la consola. El cliente actual requiere los servicios de Xbox para abrir la sesión. |
 
-Windows se desarrollará después de validar el cliente de macOS.
+## Versión de Windows
+
+La [guía para portar Xbox Remote LAN a Windows](docs/windows-port.md) reúne los requisitos, lo verificado en la Series S y un encargo listo para abrir el repositorio en Codex desde un PC.
 
 ## Licencia y créditos
 
