@@ -21,7 +21,14 @@ final class RemoteSession: ObservableObject {
     let console: XboxConsole
     @Published private(set) var state: State = .connecting("Abriendo sesión en Xbox…")
     @Published private(set) var video: RTCVideoTrack?
+    @Published private(set) var activity = LinkActivity()
     @Published var dialog: ConsoleDialog?
+
+    var probeAddress: String {
+        if let address = route.override { return address.description }
+        if case .playing(let address) = state { return address }
+        return ""
+    }
 
     private let account: XboxAccount
     private let route: LANRoute
@@ -33,6 +40,7 @@ final class RemoteSession: ObservableObject {
     private var keepaliveTask: Task<Void, Never>?
     private var inputTask: Task<Void, Never>?
     private var active = true
+    private var hasPlayed = false
 
     init(console: XboxConsole, account: XboxAccount, address: LANAddress?) {
         self.console = console
@@ -73,6 +81,8 @@ final class RemoteSession: ObservableObject {
             api = started
             try await started.waitForProvisioned(maxPolls: 60, transferToken: account.transferToken)
             try Task.checkCancellation()
+            connectionEvent("Xbox session provisioned")
+            startKeepalive(started)
 
             let config = try await started.configuration()
             try Task.checkCancellation()
@@ -89,12 +99,13 @@ final class RemoteSession: ObservableObject {
             let local = try await peer.localCandidates()
             try Task.checkCancellation()
             let remote = try await started.exchangeICE(local)
-            for candidate in route.candidates(from: remote, details: details) {
+            let candidates = route.candidates(from: remote, details: details)
+            connectionEvent("ICE exchange: \(local.count - 1) local, \(remote.count) remote, \(candidates.count) direct candidates")
+            for candidate in candidates {
                 try Task.checkCancellation()
                 await peer.add(candidate)
             }
             try Task.checkCancellation()
-            startKeepalive(started)
             try await monitor(peer)
         } catch is CancellationError {
         } catch {
@@ -119,9 +130,18 @@ final class RemoteSession: ObservableObject {
                 if case .playing = self.state { track.isEnabled = true }
             }
         }
-        peer.onDisconnected = { [weak self] in
+        peer.onICEFailure = { [weak self] in
             Task { @MainActor in
-                self?.finish("Se perdió la conexión LAN. Comprueba la IP y que ambos equipos sigan en la misma red.")
+                guard let self, self.active else { return }
+                self.finish(self.hasPlayed
+                    ? "Se interrumpió el enlace de juego con la Xbox. Puedes volver a conectar."
+                    : "Xbox abrió la sesión, pero falló el enlace de juego. Comprueba la IP local y las funciones remotas.")
+            }
+        }
+        peer.onServerClose = { [weak self] in
+            Task { @MainActor in
+                connectionEvent("Console sent session disconnect")
+                self?.finish("La Xbox cerró la sesión de juego. Vuelve a conectar desde la lista de consolas.")
             }
         }
         peer.onDialog = { [weak self] id, title, text, buttons in
@@ -135,31 +155,33 @@ final class RemoteSession: ObservableObject {
     private func monitor(_ peer: RemotePeer) async throws {
         let clock = ContinuousClock()
         var lastRoute = clock.now
-        var foundRoute = false
+        var previous: LinkSample?
         while active {
             let endpoint = await peer.selectedRemote()
             try Task.checkCancellation()
             if let endpoint, route.allows(endpoint.address, type: endpoint.type) {
                 lastRoute = clock.now
-                foundRoute = true
+                hasPlayed = true
+                activity = endpoint.activity(since: previous)
+                previous = endpoint
                 let next = State.playing(endpoint.address)
                 if state != next {
+                    connectionEvent("Direct WebRTC link verified")
                     state = next
                     video = videoTrack
                     audioTrack?.isEnabled = true
                     startController(peer)
                 }
             } else {
-                if endpoint != nil {
-                    throw ConnectionError.nonLocal
-                }
+                previous = nil
                 if case .playing = state {
                     state = .connecting("Volviendo a comprobar la ruta LAN…")
+                    activity = LinkActivity()
                     video = nil
                     audioTrack?.isEnabled = false
                 }
-                if clock.now - lastRoute > .seconds(foundRoute ? 10 : 20) {
-                    throw ConnectionError.noRoute
+                if clock.now - lastRoute > .seconds(hasPlayed ? 10 : 25) {
+                    throw endpoint == nil ? ConnectionError.noRoute : ConnectionError.nonLocal
                 }
             }
             try await Task.sleep(for: .milliseconds(500))
@@ -184,12 +206,13 @@ final class RemoteSession: ObservableObject {
         keepaliveTask = Task {
             while !Task.isCancelled {
                 do {
-                    try await Task.sleep(for: .seconds(30))
                     try await api.keepalive()
                 } catch {
                     if Task.isCancelled { return }
                     log("Xbox", "Falló el mantenimiento de la sesión: \(error.localizedDescription)")
                 }
+                do { try await Task.sleep(for: .seconds(30)) }
+                catch { return }
             }
         }
     }
@@ -207,11 +230,13 @@ final class RemoteSession: ObservableObject {
         audioTrack = nil
         videoTrack = nil
         video = nil
+        activity = LinkActivity()
         dialog = nil
         peer?.close()
         peer = nil
         if let api { Task { await api.stop() } }
         api = nil
+        connectionEvent("Session closed")
         state = .ended(reason)
     }
 

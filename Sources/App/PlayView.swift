@@ -6,17 +6,20 @@ struct PlayView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(session.console.name)
-                    .font(.headline)
-                    .lineLimit(1)
-                Spacer()
-                if case .playing(let address) = session.state {
-                    Label("LAN · \(address)", systemImage: "point.3.connected.trianglepath.dotted")
-                        .font(.system(.callout, design: .monospaced))
-                        .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(session.console.name)
+                        .font(.headline)
+                        .lineLimit(1)
+                    Spacer()
+                    if case .playing(let address) = session.state {
+                        Label("LAN · \(address)", systemImage: "point.3.connected.trianglepath.dotted")
+                            .font(.system(.callout, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
+                    Button("Salir de la sesión", action: returnToConsoles)
                 }
-                Button("Salir de la sesión", action: returnToConsoles)
+                NetworkReadout(address: session.probeAddress, activity: session.activity)
             }
             .padding(14)
             .background(Color(white: 0.12))

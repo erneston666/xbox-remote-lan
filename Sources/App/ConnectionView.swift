@@ -108,7 +108,7 @@ struct ConnectionView: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .disabled(model.working)
-            if model.working { ProgressView("Contactando con Microsoft…").controlSize(.small) }
+            if model.working { ProgressView("Preparando la sesión…").controlSize(.small) }
         }
     }
 
@@ -180,6 +180,7 @@ struct ConnectionView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                NetworkReadout(address: model.address)
                 Button("Conectar", systemImage: "play.fill", action: model.connect)
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)

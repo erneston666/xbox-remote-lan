@@ -21,11 +21,13 @@ final class RemotePeer: NSObject, RTCPeerConnectionDelegate, @unchecked Sendable
     private var gathered = false
     private var candidates: [RTCIceCandidate] = []
     private var handshakeAcknowledged = false
+    private var controlReady = false
     private var inputReady = false
 
     var onVideo: ((RTCVideoTrack) -> Void)?
     var onAudio: ((RTCAudioTrack) -> Void)?
-    var onDisconnected: (() -> Void)?
+    var onICEFailure: (() -> Void)?
+    var onServerClose: (() -> Void)?
     var onDialog: ((String, String, String, [String]) -> Void)?
 
     init(configuration: RTCConfiguration = RTCConfiguration()) throws {
@@ -42,7 +44,7 @@ final class RemotePeer: NSObject, RTCPeerConnectionDelegate, @unchecked Sendable
         self.connection = connection
         for media in [RTCRtpMediaType.audio, .video] {
             let options = RTCRtpTransceiverInit()
-            options.direction = media == .audio ? .sendRecv : .recvOnly
+            options.direction = .recvOnly
             connection.addTransceiver(of: media, init: options)
         }
         control = try ControlChannel(pc: connection, queue: queue)
@@ -56,7 +58,7 @@ final class RemotePeer: NSObject, RTCPeerConnectionDelegate, @unchecked Sendable
             self?.handshakeAcknowledged = true
             self?.prepareInputIfReady()
         }
-        message.onServerDisconnect = { [weak self] in self?.onDisconnected?() }
+        message.onServerDisconnect = { [weak self] in self?.onServerClose?() }
         message.onDialog = { [weak self] in self?.onDialog?($0, $1, $2, $3) }
         control.onOpen = { [weak self] in self?.prepareInputIfReady() }
         input.onOpen = { [weak self] in self?.prepareInputIfReady() }
@@ -126,18 +128,29 @@ final class RemotePeer: NSObject, RTCPeerConnectionDelegate, @unchecked Sendable
         }
     }
 
-    func selectedRemote() async -> (address: String, type: String)? {
+    func selectedRemote() async -> LinkSample? {
         let report: RTCStatisticsReport = await withCheckedContinuation { continuation in
             connection.statistics { continuation.resume(returning: $0) }
         }
         let stats = report.statistics
         for transport in stats.values where transport.type == "transport" {
             guard let pairID = transport.values["selectedCandidatePairId"] as? String,
-                  let remoteID = stats[pairID]?.values["remoteCandidateId"] as? String,
+                  let pair = stats[pairID]?.values,
+                  let remoteID = pair["remoteCandidateId"] as? String,
                   let remote = stats[remoteID]?.values,
                   let address = (remote["address"] ?? remote["ip"]) as? String,
                   let type = remote["candidateType"] as? String else { continue }
-            return (address, type)
+            let roundTripTime = (pair["currentRoundTripTime"] as? NSNumber)?.doubleValue
+            let milliseconds = roundTripTime.flatMap { $0.isFinite && $0 >= 0 ? $0 * 1_000 : nil }
+            return LinkSample(
+                id: pairID,
+                address: address,
+                type: type,
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                latencyMs: milliseconds,
+                bytesReceived: ((pair["bytesReceived"] ?? transport.values["bytesReceived"]) as? NSNumber)?.uint64Value,
+                bytesSent: ((pair["bytesSent"] ?? transport.values["bytesSent"]) as? NSNumber)?.uint64Value
+            )
         }
         return nil
     }
@@ -148,12 +161,16 @@ final class RemotePeer: NSObject, RTCPeerConnectionDelegate, @unchecked Sendable
     }
 
     private func prepareInputIfReady() {
-        guard handshakeAcknowledged, control.isOpen, input.isOpen, !inputReady else { return }
+        guard handshakeAcknowledged, control.isOpen else { return }
+        if !controlReady {
+            controlReady = true
+            control.sendAuthorization()
+            control.gamepadChanged(index: 0, added: true)
+            control.requestResolution("1080")
+        }
+        guard input.isOpen, !inputReady else { return }
         inputReady = true
-        control.sendAuthorization()
-        control.gamepadChanged(index: 0, added: true)
         input.sendClientMetadata()
-        control.requestResolution("1080")
     }
 
     func send(_ gamepad: GamepadFrame) {
@@ -181,7 +198,8 @@ final class RemotePeer: NSObject, RTCPeerConnectionDelegate, @unchecked Sendable
     func peerConnection(_ peerConnection: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {}
     func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {}
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {
-        if newState == .failed { onDisconnected?() }
+        connectionEvent("ICE state \(newState.rawValue)")
+        if newState == .failed { onICEFailure?() }
     }
 
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState) {

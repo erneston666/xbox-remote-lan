@@ -1,5 +1,4 @@
 import Testing
-@testable import XboxRemoteLAN
 
 struct LANRouteTests {
     @Test func onlyCanonicalPrivateAddresses() {
@@ -55,6 +54,32 @@ struct LANRouteTests {
         ].joined(separator: "\r\n")
         #expect(LANRoute(override: ip).filteredAnswer(answer) ==
                 "v=0\r\na=ice-ufrag:1234\r\na=candidate:1 1 UDP 1 192.168.1.50 9002 typ host\r\n")
+    }
+
+    @Test func manualAddressUsesTheHostPortsAdvertisedByXbox() throws {
+        let address = try #require(LANAddress("172.16.24.50"))
+        let route = LANRoute(override: address)
+        let candidates = route.candidates(from: [
+            ["candidate": "a=candidate:1 1 UDP 100 203.0.113.12 46320 typ host"],
+            ["candidate": "a=candidate:2 1 UDP 100 203.0.113.12 46321 typ relay"],
+        ], details: [:]).map(\.sdp)
+        #expect(candidates.count == 2)
+        #expect(candidates.contains { $0.contains("172.16.24.50 46320 typ host") })
+        #expect(candidates.contains { $0.contains("172.16.24.50 9002 typ host") })
+    }
+
+    @Test func networkRatesUseActualSampleIntervalsAndResetOnRouteChange() {
+        let first = LinkSample(id: "one", address: "172.16.24.50", type: "host", timestamp: 1,
+                               latencyMs: 4.2, bytesReceived: 10, bytesSent: 20)
+        let next = LinkSample(id: "one", address: "172.16.24.50", type: "host", timestamp: 1.5,
+                              latencyMs: 5, bytesReceived: 50_010, bytesSent: 270)
+        let changed = LinkSample(id: "other", address: "172.16.24.50", type: "host", timestamp: 2,
+                                 latencyMs: nil, bytesReceived: 55_010, bytesSent: 300)
+        #expect(first.activity(since: nil).receivingBitsPerSecond == nil)
+        #expect(next.activity(since: first) == LinkActivity(latencyMs: 5, receivingBitsPerSecond: 800_000,
+                                                         sendingBitsPerSecond: 4_000))
+        #expect(changed.activity(since: next).sendingBitsPerSecond == nil)
+        #expect(PingProbe.milliseconds(in: "64 bytes from 172.16.24.50: icmp_seq=0 ttl=128 time=4.213 ms") == 4.213)
     }
 
     @Test func remoteSessionPathCannotAddressAnotherEndpoint() {

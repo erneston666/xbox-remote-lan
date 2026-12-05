@@ -11,7 +11,7 @@ Esta versión es una alfa. Usa Internet para iniciar sesión en Microsoft y abri
 3. Abre Xbox Remote LAN e inicia sesión con tu cuenta de Microsoft en la ventana del navegador que abre la app. Selecciona tu Xbox y pulsa **Conectar**.
 4. Si la app no encuentra una ruta, escribe la IPv4 privada que aparece en la configuración de red de la Xbox. Las direcciones admitidas pertenecen a los rangos privados 10/8, 172.16/12 y 192.168/16. Si macOS pregunta por el acceso a la red local, permítelo para usar Remote Play.
 
-Durante la sesión, la barra superior muestra la IP de la ruta LAN verificada. El mando se activa cuando la ventana del juego está en primer plano.
+Al indicar una IP manual, la app muestra el ping ICMP de la consola. Durante la partida, la barra superior muestra la IP de la ruta LAN verificada, la latencia de WebRTC y el tráfico real recibido y enviado. El mando se activa cuando la ventana del juego está en primer plano.
 
 ## Compilar
 

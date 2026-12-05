@@ -3,11 +3,21 @@ import Foundation
 @MainActor
 final class XboxAccount {
     private static let key = "microsoft.oauth"
-    private var userToken = Keychain.getCodable(MicrosoftAuth.UserToken.self, key)
+    private var userToken: MicrosoftAuth.UserToken?
     private var homeToken: XboxAuth.StreamToken?
     private var profileToken: XboxAuth.XSTSToken?
 
     var isLinked: Bool { userToken != nil }
+
+    func restore() async throws {
+        let key = Self.key
+        // macOS may ask the user to approve access after the app is rebuilt.
+        let token = await Task.detached(priority: .userInitiated) {
+            Keychain.getCodable(MicrosoftAuth.UserToken.self, key)
+        }.value
+        try Task.checkCancellation()
+        userToken = token
+    }
 
     func beginSignIn() async throws -> MicrosoftAuth.DeviceCode {
         try await MicrosoftAuth.startDeviceCode()

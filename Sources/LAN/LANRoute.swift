@@ -56,13 +56,18 @@ struct LANRoute {
         if let override {
             let ip = override.description
             endpoints = endpoints.map { Endpoint(ip: ip, port: $0.port) }
+            endpoints += signaled.compactMap { candidate in
+                guard let fields = Self.udpFields(candidate.sdp), fields[7] == "host",
+                      let port = Self.port(String(fields[5])) else { return nil }
+                return Endpoint(ip: ip, port: port)
+            }
             endpoints.append(Endpoint(ip: ip, port: 9002))
         }
 
         var seen = Set<Endpoint>()
         for endpoint in endpoints where allows(endpoint.ip, type: "host") && seen.insert(endpoint).inserted {
             candidates.append(Candidate(
-                sdp: "candidate:\(100 + candidates.count) 1 UDP 1 \(endpoint.ip) \(endpoint.port) typ host",
+                sdp: "candidate:\(100 + candidates.count) 1 UDP 2130706431 \(endpoint.ip) \(endpoint.port) typ host",
                 mid: mid,
                 index: index
             ))
@@ -91,10 +96,15 @@ struct LANRoute {
         return Candidate(sdp: sdp, mid: mid, index: index)
     }
 
-    private func isAllowedCandidate(_ sdp: String) -> Bool {
+    private static func udpFields(_ sdp: String) -> [Substring]? {
         let fields = sdp.split(whereSeparator: \.isWhitespace)
         guard fields.count >= 8, fields[1] == "1", fields[2].lowercased() == "udp",
-              fields[6] == "typ", Self.port(String(fields[5])) != nil else { return false }
+              fields[6] == "typ", port(String(fields[5])) != nil else { return nil }
+        return fields
+    }
+
+    private func isAllowedCandidate(_ sdp: String) -> Bool {
+        guard let fields = Self.udpFields(sdp) else { return false }
         return allows(String(fields[4]), type: String(fields[7]))
     }
 }

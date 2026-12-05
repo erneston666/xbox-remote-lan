@@ -4,7 +4,7 @@ import Foundation
 
 @MainActor
 final class ConnectionModel: ObservableObject {
-    @Published private(set) var linked: Bool
+    @Published private(set) var linked = false
     @Published private(set) var consoles: [XboxConsole] = []
     @Published var selection: String? {
         didSet {
@@ -27,16 +27,8 @@ final class ConnectionModel: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let account = XboxAccount()
-        self.account = account
-        linked = account.isLinked
+        account = XboxAccount()
         addresses = defaults.dictionary(forKey: "manualAddresses") as? [String: String] ?? [:]
-        if linked {
-            consoles = defaults.data(forKey: "linkedConsoles").flatMap { try? JSONDecoder().decode([XboxConsole].self, from: $0) } ?? []
-            let previous = defaults.string(forKey: "lastConsole")
-            selection = consoles.first(where: { $0.id == previous })?.id ?? consoles.first?.id
-            address = selection.flatMap { addresses[$0] } ?? ""
-        }
     }
 
     var selectedConsole: XboxConsole? { consoles.first { $0.id == selection } }
@@ -44,7 +36,14 @@ final class ConnectionModel: ObservableObject {
     func restore() {
         guard !restored else { return }
         restored = true
-        if linked { refresh() }
+        begin {
+            try await self.account.restore()
+            self.linked = self.account.isLinked
+            if self.linked {
+                self.restoreConsoles()
+                try await self.loadConsoles()
+            }
+        }
     }
 
     func signIn() {
@@ -138,6 +137,14 @@ final class ConnectionModel: ObservableObject {
         if !updated.contains(where: { $0.id == selection }) {
             selection = updated.first?.id
         }
+    }
+
+    private func restoreConsoles() {
+        consoles = defaults.data(forKey: "linkedConsoles").flatMap {
+            try? JSONDecoder().decode([XboxConsole].self, from: $0)
+        } ?? []
+        let previous = defaults.string(forKey: "lastConsole")
+        selection = consoles.first(where: { $0.id == previous })?.id ?? consoles.first?.id
     }
 
     private func clearLinkedConsoles() {
