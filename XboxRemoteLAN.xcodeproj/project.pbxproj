@@ -9,17 +9,22 @@
 /* Begin PBXBuildFile section */
 		00F4D8D826425F1F4D894FBB /* ControllerInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEFB0107FB6A05AAC10CCBB8 /* ControllerInput.swift */; };
 		06F86FE804E1373331A8B47C /* ConnectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59BE86391D409FDDF70EB809 /* ConnectionView.swift */; };
+		097CF5147808AAF2DC256C5C /* StreamResolution.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6A893034CE2D67C45422CEF /* StreamResolution.swift */; };
 		130615C4D716DFC2779A485B /* Log.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFC7FE841A2508DBC97677E4 /* Log.swift */; };
 		15900BF99722A351AC9BA8A0 /* LANRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6DFD70DB63C8847B5169517 /* LANRoute.swift */; };
 		174FF7E1ADF0C3C7657015FA /* Log.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFC7FE841A2508DBC97677E4 /* Log.swift */; };
 		1D063344927E5E55F836F08F /* ConsoleAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7229B71BA084C7BDF19F43E3 /* ConsoleAPI.swift */; };
+		1FF924E995A371349A5A146E /* StreamOptionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C9C7BA113572580FFBF70A9 /* StreamOptionsView.swift */; };
 		37075F8C4CD3A3C8984B86C0 /* SessionAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BAE78A1F6D616B6FD3C0C1F /* SessionAPI.swift */; };
 		40F646EA3005CBEE7711A763 /* HTTP.swift in Sources */ = {isa = PBXBuildFile; fileRef = 523F2807763DAA99228E5B96 /* HTTP.swift */; };
 		42E56F4BF0857950006FA401 /* LANRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6DFD70DB63C8847B5169517 /* LANRoute.swift */; };
 		4C978AF1D81D9917D5888236 /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = 4F0097DDD8616E62390ABBA1 /* WebRTC */; };
 		4EC5D1C3B3B77E59E4877B67 /* PingProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7303E6B2C70C18BCA2736FE /* PingProbe.swift */; };
+		617E2792C7102FD1B110E79F /* LANSpeedTestTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABF6F7DFD4E5F297ACB4E0C4 /* LANSpeedTestTests.swift */; };
 		6288185C17F7561FFC333F21 /* Channels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 502BF0DC12A72CA41AA97706 /* Channels.swift */; };
+		6F6B5EDECCD008DCB49A87CD /* StreamResolution.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6A893034CE2D67C45422CEF /* StreamResolution.swift */; };
 		72C5B2906FAF16B506B932E9 /* VideoSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 664066B9A8EA5C984B2AE0B9 /* VideoSurface.swift */; };
+		7572C7B0F2FB5EA2883CF8D9 /* LANSpeedTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD9EC629EAB424EC4AC29D7E /* LANSpeedTest.swift */; };
 		75AFDFB357892538E39BA138 /* InputPacket.swift in Sources */ = {isa = PBXBuildFile; fileRef = F641C4F9E614E0A938311DD5 /* InputPacket.swift */; };
 		76DD851B6196AB2D7C22223D /* SessionAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BAE78A1F6D616B6FD3C0C1F /* SessionAPI.swift */; };
 		7A579C3BCD152B87BDC8C7CD /* RemotePeer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 387BFBBD202C5F1C2F8F8364 /* RemotePeer.swift */; };
@@ -39,6 +44,8 @@
 		E18030766F0EEB11930BB990 /* LinkSample.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B1DF51C66C7902AA914C786 /* LinkSample.swift */; };
 		E7AF41ADF9E1B110C954EE7F /* ConnectionModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CA0A16512144AF801A9E877 /* ConnectionModel.swift */; };
 		EDF4FF7CD83C96A6778E1EB8 /* RemoteSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD2F06EBCA84FAF95BAF6FF2 /* RemoteSession.swift */; };
+		EF5DD8938FE9DCA0E7C7B8DF /* LANSpeedTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD9EC629EAB424EC4AC29D7E /* LANSpeedTest.swift */; };
+		F792064510415BE0077D0111 /* DeviceInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A8DD545CF18A45A96309011 /* DeviceInfo.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -61,6 +68,9 @@
 		8A8DD545CF18A45A96309011 /* DeviceInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceInfo.swift; sourceTree = "<group>"; };
 		8BDA77E7E04EC68C5E7530CD /* XboxRemoteLANTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = XboxRemoteLANTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		96946CABEFB4621ADB420F6C /* XboxRemoteLANApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XboxRemoteLANApp.swift; sourceTree = "<group>"; };
+		9C9C7BA113572580FFBF70A9 /* StreamOptionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamOptionsView.swift; sourceTree = "<group>"; };
+		ABF6F7DFD4E5F297ACB4E0C4 /* LANSpeedTestTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LANSpeedTestTests.swift; sourceTree = "<group>"; };
+		B6A893034CE2D67C45422CEF /* StreamResolution.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamResolution.swift; sourceTree = "<group>"; };
 		C6DFD70DB63C8847B5169517 /* LANRoute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LANRoute.swift; sourceTree = "<group>"; };
 		CD2F06EBCA84FAF95BAF6FF2 /* RemoteSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteSession.swift; sourceTree = "<group>"; };
 		CFC7FE841A2508DBC97677E4 /* Log.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Log.swift; sourceTree = "<group>"; };
@@ -69,6 +79,7 @@
 		E742B5B101F6C9498247F63A /* Keychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
 		F641C4F9E614E0A938311DD5 /* InputPacket.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputPacket.swift; sourceTree = "<group>"; };
 		F7303E6B2C70C18BCA2736FE /* PingProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PingProbe.swift; sourceTree = "<group>"; };
+		FD9EC629EAB424EC4AC29D7E /* LANSpeedTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LANSpeedTest.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -87,6 +98,7 @@
 			isa = PBXGroup;
 			children = (
 				35F7D2800EE4550B571132B7 /* LANRouteTests.swift */,
+				ABF6F7DFD4E5F297ACB4E0C4 /* LANSpeedTestTests.swift */,
 			);
 			path = Tests;
 			sourceTree = "<group>";
@@ -95,9 +107,11 @@
 			isa = PBXGroup;
 			children = (
 				DEFB0107FB6A05AAC10CCBB8 /* ControllerInput.swift */,
+				FD9EC629EAB424EC4AC29D7E /* LANSpeedTest.swift */,
 				1B1DF51C66C7902AA914C786 /* LinkSample.swift */,
 				387BFBBD202C5F1C2F8F8364 /* RemotePeer.swift */,
 				CD2F06EBCA84FAF95BAF6FF2 /* RemoteSession.swift */,
+				B6A893034CE2D67C45422CEF /* StreamResolution.swift */,
 			);
 			path = RemotePlay;
 			sourceTree = "<group>";
@@ -164,6 +178,7 @@
 				CFC7FE841A2508DBC97677E4 /* Log.swift */,
 				E4A12A20DFC5C334F89401D9 /* NetworkReadout.swift */,
 				276EE640374E13197987321C /* PlayView.swift */,
+				9C9C7BA113572580FFBF70A9 /* StreamOptionsView.swift */,
 				664066B9A8EA5C984B2AE0B9 /* VideoSurface.swift */,
 				96946CABEFB4621ADB420F6C /* XboxRemoteLANApp.swift */,
 			);
@@ -286,6 +301,7 @@
 				75AFDFB357892538E39BA138 /* InputPacket.swift in Sources */,
 				87E3800C77E79B5063F8F81B /* Keychain.swift in Sources */,
 				42E56F4BF0857950006FA401 /* LANRoute.swift in Sources */,
+				7572C7B0F2FB5EA2883CF8D9 /* LANSpeedTest.swift in Sources */,
 				E18030766F0EEB11930BB990 /* LinkSample.swift in Sources */,
 				174FF7E1ADF0C3C7657015FA /* Log.swift in Sources */,
 				D4916040B387D94850ED38A6 /* MicrosoftAuth.swift in Sources */,
@@ -295,6 +311,8 @@
 				7A579C3BCD152B87BDC8C7CD /* RemotePeer.swift in Sources */,
 				EDF4FF7CD83C96A6778E1EB8 /* RemoteSession.swift in Sources */,
 				37075F8C4CD3A3C8984B86C0 /* SessionAPI.swift in Sources */,
+				1FF924E995A371349A5A146E /* StreamOptionsView.swift in Sources */,
+				6F6B5EDECCD008DCB49A87CD /* StreamResolution.swift in Sources */,
 				72C5B2906FAF16B506B932E9 /* VideoSurface.swift in Sources */,
 				BCF92DA2695A862FFA3E2FA3 /* XboxAccount.swift in Sources */,
 				B6D78F3F03D28EFC3150AD7B /* XboxAuth.swift in Sources */,
@@ -306,13 +324,17 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F792064510415BE0077D0111 /* DeviceInfo.swift in Sources */,
 				BC9412CDFC8F098FD8FF156C /* HTTP.swift in Sources */,
 				15900BF99722A351AC9BA8A0 /* LANRoute.swift in Sources */,
 				9D955BE63B76102441067B37 /* LANRouteTests.swift in Sources */,
+				EF5DD8938FE9DCA0E7C7B8DF /* LANSpeedTest.swift in Sources */,
+				617E2792C7102FD1B110E79F /* LANSpeedTestTests.swift in Sources */,
 				98F4314549D877BA440DFFE5 /* LinkSample.swift in Sources */,
 				130615C4D716DFC2779A485B /* Log.swift in Sources */,
 				B210101519615FAB68915C92 /* PingProbe.swift in Sources */,
 				76DD851B6196AB2D7C22223D /* SessionAPI.swift in Sources */,
+				097CF5147808AAF2DC256C5C /* StreamResolution.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -92,7 +92,7 @@ final class MessageChannel: DataChannel {
     var onHandshake: (() -> Void)?
     var onServerDisconnect: (() -> Void)?
     var onDialog: ((_ id: String, _ title: String, _ text: String, _ buttons: [String]) -> Void)?
-    var requestedSize: (width: Int, height: Int) = (1920, 1080)
+    var requestedSize = StreamResolution.maximum.size
 
     init(pc: RTCPeerConnection, queue: DispatchQueue) throws {
         try super.init(pc: pc, name: "message", protocolName: "messageV1", queue: queue)
@@ -134,7 +134,8 @@ final class MessageChannel: DataChannel {
     }
 
     func sendDimensions() {
-        let (w, h) = requestedSize
+        let w = requestedSize.width
+        let h = requestedSize.height
         log("message", "dimensionschanged \(w)x\(h) (supportsCustomResolution)")
         sendJSON(message("/streaming/characteristics/dimensionschanged", [
             "horizontal": w, "vertical": h, "preferredWidth": w, "preferredHeight": h,

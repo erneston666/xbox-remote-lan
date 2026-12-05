@@ -181,10 +181,16 @@ struct ConnectionView: View {
                         .foregroundStyle(.secondary)
                 }
                 NetworkReadout(address: model.address)
-                Button("Conectar", systemImage: "play.fill", action: model.connect)
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+                ResolutionPicker(selection: $model.resolution)
                     .disabled(model.working)
+                HStack(spacing: 12) {
+                    Button("Conectar", systemImage: "play.fill", action: model.connect)
+                        .buttonStyle(.borderedProminent)
+                    Button("Test de velocidad", systemImage: "speedometer", action: model.runSpeedTest)
+                        .help("Abre la sesión y mide 10 segundos de tráfico entre el Mac y la Xbox.")
+                }
+                .controlSize(.large)
+                .disabled(model.working)
                 Text("Esta versión usa Internet para abrir la sesión. La partida requiere una ruta directa por LAN.")
                     .font(.callout)
                     .foregroundStyle(.secondary)

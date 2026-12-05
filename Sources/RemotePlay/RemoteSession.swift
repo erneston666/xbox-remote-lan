@@ -22,7 +22,15 @@ final class RemoteSession: ObservableObject {
     @Published private(set) var state: State = .connecting("Abriendo sesión en Xbox…")
     @Published private(set) var video: RTCVideoTrack?
     @Published private(set) var activity = LinkActivity()
+    @Published private(set) var resolution: StreamResolution
+    @Published private(set) var receivedSize: VideoSize?
+    @Published private(set) var speedTest = SpeedTestState.idle
     @Published var dialog: ConsoleDialog?
+
+    var isPlaying: Bool {
+        if case .playing = state { return true }
+        return false
+    }
 
     var probeAddress: String {
         if let address = route.override { return address.description }
@@ -41,11 +49,14 @@ final class RemoteSession: ObservableObject {
     private var inputTask: Task<Void, Never>?
     private var active = true
     private var hasPlayed = false
+    private var measurement: LANSpeedTest?
+    private var firstSpeedTestSample: TimeInterval?
 
-    init(console: XboxConsole, account: XboxAccount, address: LANAddress?) {
+    init(console: XboxConsole, account: XboxAccount, address: LANAddress?, resolution: StreamResolution) {
         self.console = console
         self.account = account
         route = LANRoute(override: address)
+        self.resolution = resolution
     }
 
     func start() {
@@ -57,6 +68,24 @@ final class RemoteSession: ObservableObject {
         finish("Sesión cerrada.")
     }
 
+    func selectResolution(_ value: StreamResolution) {
+        guard isPlaying, !speedTest.isRunning, resolution != value else { return }
+        resolution = value
+        peer?.requestResolution(value)
+    }
+
+    func startSpeedTest() {
+        guard active, !speedTest.isRunning else { return }
+        speedTest = .waitingForVideo
+        firstSpeedTestSample = nil
+    }
+
+    func dismissSpeedTest() {
+        measurement = nil
+        firstSpeedTestSample = nil
+        speedTest = .idle
+    }
+
     func reply(to dialog: ConsoleDialog, with button: Int) {
         peer?.answer(dialog.id, button: button)
         self.dialog = nil
@@ -66,12 +95,15 @@ final class RemoteSession: ObservableObject {
         do {
             let access = try await account.homeAccess()
             try Task.checkCancellation()
-            let device = DeviceInfo.header(osName: "windows", width: 1920, height: 1080)
+            let startingResolution = resolution
+            let size = startingResolution.size
+            let profile = startingResolution.deviceProfile
+            let device = DeviceInfo.header(osName: profile, width: size.width, height: size.height)
             let request = SessionAPI(baseURL: access.baseURL, gsToken: access.token, deviceInfo: device)
             // Finish the start request even when the window closes so a created session can be deleted.
             let started = try await Task {
                 var api = request
-                _ = try await api.play(target: console.id, locale: Locale.preferredLanguages.first ?? "en-US", osName: "windows")
+                _ = try await api.play(target: console.id, locale: Locale.preferredLanguages.first ?? "en-US", osName: profile)
                 return api
             }.value
             if !active {
@@ -88,7 +120,7 @@ final class RemoteSession: ObservableObject {
             try Task.checkCancellation()
             let details = config["serverDetails"] as? [String: Any] ?? [:]
             state = .connecting("Buscando una ruta directa por LAN…")
-            let peer = try RemotePeer()
+            let peer = try RemotePeer(resolution: startingResolution)
             self.peer = peer
             attachHandlers(to: peer)
             let offer = try await peer.offer()
@@ -163,6 +195,8 @@ final class RemoteSession: ObservableObject {
                 lastRoute = clock.now
                 hasPlayed = true
                 activity = endpoint.activity(since: previous)
+                receivedSize = endpoint.videoSize
+                updateSpeedTest(with: endpoint)
                 previous = endpoint
                 let next = State.playing(endpoint.address)
                 if state != next {
@@ -177,6 +211,8 @@ final class RemoteSession: ObservableObject {
                 if case .playing = state {
                     state = .connecting("Volviendo a comprobar la ruta LAN…")
                     activity = LinkActivity()
+                    receivedSize = nil
+                    interruptSpeedTest("Se interrumpió la conexión durante la prueba.")
                     video = nil
                     audioTrack?.isEnabled = false
                 }
@@ -186,6 +222,40 @@ final class RemoteSession: ObservableObject {
             }
             try await Task.sleep(for: .milliseconds(500))
         }
+    }
+
+    private func updateSpeedTest(with sample: LinkSample) {
+        switch speedTest {
+        case .waitingForVideo:
+            if firstSpeedTestSample == nil { firstSpeedTestSample = sample.timestamp }
+            if sample.videoSize != nil, sample.bytesReceived != nil {
+                measurement = LANSpeedTest(first: sample)
+                speedTest = .measuring(0)
+            } else if let firstSpeedTestSample, sample.timestamp - firstSpeedTestSample >= LANSpeedTest.duration {
+                interruptSpeedTest("La consola todavía no envía vídeo. Abre un juego y repite la prueba.")
+            }
+        case .measuring:
+            guard var measurement, measurement.add(sample) else {
+                interruptSpeedTest("La ruta o los contadores cambiaron durante la prueba. Puedes repetirla.")
+                return
+            }
+            if let result = measurement.result {
+                self.measurement = nil
+                speedTest = .result(result)
+            } else {
+                self.measurement = measurement
+                speedTest = .measuring(measurement.progress)
+            }
+        default:
+            break
+        }
+    }
+
+    private func interruptSpeedTest(_ message: String) {
+        guard speedTest.isRunning else { return }
+        measurement = nil
+        firstSpeedTestSample = nil
+        speedTest = .interrupted(message)
     }
 
     private func startController(_ peer: RemotePeer) {
@@ -231,6 +301,8 @@ final class RemoteSession: ObservableObject {
         videoTrack = nil
         video = nil
         activity = LinkActivity()
+        receivedSize = nil
+        interruptSpeedTest("La sesión terminó antes de completar la prueba.")
         dialog = nil
         peer?.close()
         peer = nil

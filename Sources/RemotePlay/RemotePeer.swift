@@ -23,6 +23,7 @@ final class RemotePeer: NSObject, RTCPeerConnectionDelegate, @unchecked Sendable
     private var handshakeAcknowledged = false
     private var controlReady = false
     private var inputReady = false
+    private var resolution: StreamResolution
 
     var onVideo: ((RTCVideoTrack) -> Void)?
     var onAudio: ((RTCAudioTrack) -> Void)?
@@ -30,7 +31,8 @@ final class RemotePeer: NSObject, RTCPeerConnectionDelegate, @unchecked Sendable
     var onServerClose: (() -> Void)?
     var onDialog: ((String, String, String, [String]) -> Void)?
 
-    init(configuration: RTCConfiguration = RTCConfiguration()) throws {
+    init(resolution: StreamResolution, configuration: RTCConfiguration = RTCConfiguration()) throws {
+        self.resolution = resolution
         configuration.sdpSemantics = .unifiedPlan
         configuration.bundlePolicy = .maxBundle
         configuration.rtcpMuxPolicy = .require
@@ -54,6 +56,7 @@ final class RemotePeer: NSObject, RTCPeerConnectionDelegate, @unchecked Sendable
 
         super.init()
         connection.delegate = self
+        message.requestedSize = resolution.size
         message.onHandshake = { [weak self] in
             self?.handshakeAcknowledged = true
             self?.prepareInputIfReady()
@@ -142,6 +145,7 @@ final class RemotePeer: NSObject, RTCPeerConnectionDelegate, @unchecked Sendable
                   let type = remote["candidateType"] as? String else { continue }
             let roundTripTime = (pair["currentRoundTripTime"] as? NSNumber)?.doubleValue
             let milliseconds = roundTripTime.flatMap { $0.isFinite && $0 >= 0 ? $0 * 1_000 : nil }
+            let estimate = (pair["availableIncomingBitrate"] as? NSNumber)?.doubleValue
             return LinkSample(
                 id: pairID,
                 address: address,
@@ -149,10 +153,27 @@ final class RemotePeer: NSObject, RTCPeerConnectionDelegate, @unchecked Sendable
                 timestamp: ProcessInfo.processInfo.systemUptime,
                 latencyMs: milliseconds,
                 bytesReceived: ((pair["bytesReceived"] ?? transport.values["bytesReceived"]) as? NSNumber)?.uint64Value,
-                bytesSent: ((pair["bytesSent"] ?? transport.values["bytesSent"]) as? NSNumber)?.uint64Value
+                bytesSent: ((pair["bytesSent"] ?? transport.values["bytesSent"]) as? NSNumber)?.uint64Value,
+                videoSize: decodedSize(in: stats.values, transportID: transport.id),
+                estimatedReceivingBitsPerSecond: estimate.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
             )
         }
         return nil
+    }
+
+    private func decodedSize(in stats: Dictionary<String, RTCStatistics>.Values, transportID: String) -> VideoSize? {
+        let video = stats.filter {
+            $0.type == "inbound-rtp"
+                && (($0.values["kind"] ?? $0.values["mediaType"]) as? String) == "video"
+                && ($0.values["transportId"] as? String ?? transportID) == transportID
+        }.max {
+            (($0.values["framesDecoded"] as? NSNumber)?.uint64Value ?? 0)
+                < (($1.values["framesDecoded"] as? NSNumber)?.uint64Value ?? 0)
+        }
+        guard let width = (video?.values["frameWidth"] as? NSNumber)?.intValue,
+              let height = (video?.values["frameHeight"] as? NSNumber)?.intValue,
+              width > 0, height > 0 else { return nil }
+        return VideoSize(width: width, height: height)
     }
 
     private func attach(_ track: RTCMediaStreamTrack?) {
@@ -166,11 +187,22 @@ final class RemotePeer: NSObject, RTCPeerConnectionDelegate, @unchecked Sendable
             controlReady = true
             control.sendAuthorization()
             control.gamepadChanged(index: 0, added: true)
-            control.requestResolution("1080")
+            control.requestResolution(resolution.alias)
         }
         guard input.isOpen, !inputReady else { return }
         inputReady = true
         input.sendClientMetadata()
+    }
+
+    func requestResolution(_ resolution: StreamResolution) {
+        queue.async {
+            self.resolution = resolution
+            self.message.requestedSize = resolution.size
+            if self.controlReady {
+                self.message.sendDimensions()
+                self.control.requestResolution(resolution.alias)
+            }
+        }
     }
 
     func send(_ gamepad: GamepadFrame) {

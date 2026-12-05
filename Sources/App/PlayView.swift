@@ -19,7 +19,23 @@ struct PlayView: View {
                     }
                     Button("Salir de la sesión", action: returnToConsoles)
                 }
+                HStack(spacing: 15) {
+                    ResolutionPicker(selection: Binding(get: { session.resolution }, set: session.selectResolution))
+                        .disabled(!session.isPlaying || session.speedTest.isRunning)
+                    if let size = session.receivedSize {
+                        Text("Recibida \(size.label)")
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Test de velocidad", systemImage: "speedometer", action: session.startSpeedTest)
+                        .disabled(!session.isPlaying || session.speedTest.isRunning)
+                }
                 NetworkReadout(address: session.probeAddress, activity: session.activity)
+                if session.speedTest != .idle {
+                    SpeedTestReadout(state: session.speedTest, dismiss: session.dismissSpeedTest)
+                }
             }
             .padding(14)
             .background(Color(white: 0.12))

@@ -36,25 +36,26 @@ struct NetworkReadout: View {
     }
 
     private var pingValue: String {
-        if let latency = activity.latencyMs { return latencyText(latency) }
+        if let latency = activity.latencyMs { return Self.latencyText(latency) }
         switch probe {
         case .inactive: return "—"
         case .checking: return "Midiendo…"
         case .timedOut: return "Sin respuesta"
-        case .measured(let latency): return latencyText(latency)
+        case .measured(let latency): return Self.latencyText(latency)
         }
     }
 
     private var bandwidthValue: String {
         guard activity.receivingBitsPerSecond != nil || activity.sendingBitsPerSecond != nil else { return "—" }
-        return "↓ \(bitRateText(activity.receivingBitsPerSecond))   ↑ \(bitRateText(activity.sendingBitsPerSecond))"
+        return "↓ \(Self.bitRateText(activity.receivingBitsPerSecond))   ↑ \(Self.bitRateText(activity.sendingBitsPerSecond))"
     }
 
-    private func latencyText(_ latency: Double) -> String {
-        "\(latency.formatted(.number.precision(.fractionLength(0...1)))) ms"
+    static func latencyText(_ latency: Double?) -> String {
+        guard let latency else { return "—" }
+        return "\(latency.formatted(.number.precision(.fractionLength(0...1)))) ms"
     }
 
-    private func bitRateText(_ bits: Double?) -> String {
+    static func bitRateText(_ bits: Double?) -> String {
         guard let bits else { return "—" }
         if bits >= 1_000_000 { return "\((bits / 1_000_000).formatted(.number.precision(.fractionLength(0...1)))) Mb/s" }
         return "\((bits / 1_000).formatted(.number.precision(.fractionLength(0)))) kb/s"

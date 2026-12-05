@@ -24,8 +24,8 @@ targets:
       path: Config/Info.plist
       properties:
         CFBundleDisplayName: Xbox Remote LAN
-        CFBundleShortVersionString: "0.1.1"
-        CFBundleVersion: "2"
+        CFBundleShortVersionString: "0.1.2"
+        CFBundleVersion: "3"
         LSApplicationCategoryType: public.app-category.games
         NSLocalNetworkUsageDescription: Xbox Remote LAN se conecta a tu consola para jugar por la red local.
         GCSupportsControllerUserInteraction: true
@@ -48,6 +48,9 @@ targets:
       - Tests
       - Sources/LAN
       - Sources/RemotePlay/LinkSample.swift
+      - Sources/RemotePlay/LANSpeedTest.swift
+      - Sources/RemotePlay/StreamResolution.swift
+      - Sources/Upstream/DeviceInfo.swift
       - Sources/Upstream/SessionAPI.swift
       - Sources/Upstream/HTTP.swift
       - Sources/App/Log.swift

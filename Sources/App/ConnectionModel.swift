@@ -14,6 +14,7 @@ final class ConnectionModel: ObservableObject {
         }
     }
     @Published var address = ""
+    @Published var resolution = StreamResolution.maximum
     @Published private(set) var working = false
     @Published private(set) var signInCode: MicrosoftAuth.DeviceCode?
     @Published private(set) var status: String?
@@ -79,6 +80,14 @@ final class ConnectionModel: ObservableObject {
     }
 
     func connect() {
+        connect(runSpeedTest: false)
+    }
+
+    func runSpeedTest() {
+        connect(runSpeedTest: true)
+    }
+
+    private func connect(runSpeedTest: Bool) {
         guard let console = selectedConsole, session == nil, !working else { return }
         let value = address.trimmingCharacters(in: .whitespacesAndNewlines)
         let manual = LANAddress(value)
@@ -89,7 +98,9 @@ final class ConnectionModel: ObservableObject {
         status = nil
         addresses[console.id] = manual?.description
         defaults.set(addresses, forKey: "manualAddresses")
-        let session = RemoteSession(console: console, account: account, address: manual)
+        let session = RemoteSession(console: console, account: account, address: manual, resolution: resolution)
+        resolution = .maximum
+        if runSpeedTest { session.startSpeedTest() }
         self.session = session
         session.start()
     }
