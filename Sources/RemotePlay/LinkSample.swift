@@ -8,8 +8,10 @@ struct LinkSample {
     let latencyMs: Double?
     let bytesReceived: UInt64?
     let bytesSent: UInt64?
-    var videoSize: VideoSize?
+    var video: InboundVideoSample?
     var estimatedReceivingBitsPerSecond: Double?
+
+    var videoSize: VideoSize? { video?.size }
 
     func activity(since previous: LinkSample?) -> LinkActivity {
         let elapsed = previous.map { timestamp - $0.timestamp } ?? 0

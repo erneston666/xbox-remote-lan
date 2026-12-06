@@ -49,9 +49,8 @@ struct PlayView: View {
                         VideoSurface(track: track)
                             .aspectRatio(16.0 / 9.0, contentMode: .fit)
                             .accessibilityLabel("Juego de Xbox")
-                    } else {
-                        ProgressView("Esperando la imagen de la Xbox…")
                     }
+                    videoNotice
                 case .ended(let message):
                     VStack(spacing: 15) {
                         Image(systemName: "tv").font(.system(size: 32))
@@ -80,6 +79,24 @@ struct PlayView: View {
             .padding(24)
             .frame(minWidth: 340)
             .interactiveDismissDisabled()
+        }
+    }
+
+    @ViewBuilder
+    private var videoNotice: some View {
+        switch session.videoStatus {
+        case .playing:
+            EmptyView()
+        case .waiting:
+            ProgressView("Esperando la imagen de la Xbox…")
+        case .stalled(let hasVideoPackets):
+            VStack(spacing: 12) {
+                Text(hasVideoPackets ? "Llegan datos de vídeo, pero aún no hay imagen" : "Esperando vídeo de la Xbox")
+                    .font(.headline)
+                Button("Recuperar imagen", action: session.retryVideo)
+            }
+            .padding(20)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
         }
     }
 }

@@ -154,26 +154,31 @@ final class RemotePeer: NSObject, RTCPeerConnectionDelegate, @unchecked Sendable
                 latencyMs: milliseconds,
                 bytesReceived: ((pair["bytesReceived"] ?? transport.values["bytesReceived"]) as? NSNumber)?.uint64Value,
                 bytesSent: ((pair["bytesSent"] ?? transport.values["bytesSent"]) as? NSNumber)?.uint64Value,
-                videoSize: decodedSize(in: stats.values, transportID: transport.id),
+                video: inboundVideo(in: stats.values, transportID: transport.id),
                 estimatedReceivingBitsPerSecond: estimate.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
             )
         }
         return nil
     }
 
-    private func decodedSize(in stats: Dictionary<String, RTCStatistics>.Values, transportID: String) -> VideoSize? {
+    private func inboundVideo(in stats: Dictionary<String, RTCStatistics>.Values, transportID: String) -> InboundVideoSample? {
         let video = stats.filter {
             $0.type == "inbound-rtp"
                 && (($0.values["kind"] ?? $0.values["mediaType"]) as? String) == "video"
                 && ($0.values["transportId"] as? String ?? transportID) == transportID
         }.max {
-            (($0.values["framesDecoded"] as? NSNumber)?.uint64Value ?? 0)
-                < (($1.values["framesDecoded"] as? NSNumber)?.uint64Value ?? 0)
+            (($0.values["lastPacketReceivedTimestamp"] as? NSNumber)?.doubleValue ?? 0)
+                < (($1.values["lastPacketReceivedTimestamp"] as? NSNumber)?.doubleValue ?? 0)
         }
-        guard let width = (video?.values["frameWidth"] as? NSNumber)?.intValue,
-              let height = (video?.values["frameHeight"] as? NSNumber)?.intValue,
-              width > 0, height > 0 else { return nil }
-        return VideoSize(width: width, height: height)
+        guard let video else { return nil }
+        let width = (video.values["frameWidth"] as? NSNumber)?.intValue ?? 0
+        let height = (video.values["frameHeight"] as? NSNumber)?.intValue ?? 0
+        return InboundVideoSample(
+            id: video.id,
+            bytesReceived: (video.values["bytesReceived"] as? NSNumber)?.uint64Value ?? 0,
+            framesDecoded: (video.values["framesDecoded"] as? NSNumber)?.uint64Value ?? 0,
+            size: width > 0 && height > 0 ? VideoSize(width: width, height: height) : nil
+        )
     }
 
     private func attach(_ track: RTCMediaStreamTrack?) {
@@ -202,6 +207,14 @@ final class RemotePeer: NSObject, RTCPeerConnectionDelegate, @unchecked Sendable
                 self.message.sendDimensions()
                 self.control.requestResolution(resolution.alias)
             }
+        }
+    }
+
+    func requestKeyframe() {
+        queue.async {
+            guard self.controlReady, self.control.isOpen else { return }
+            self.control.requestKeyframe()
+            connectionEvent("Requested a video keyframe")
         }
     }
 

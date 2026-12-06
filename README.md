@@ -13,6 +13,8 @@ Esta versión es una alfa. Usa Internet para iniciar sesión en Microsoft y abri
 
 Al indicar una IP manual, la app muestra el ping ICMP de la consola. Durante la partida, la barra superior muestra la IP de la ruta LAN verificada, la latencia de WebRTC y el tráfico real recibido y enviado. El mando se activa cuando la ventana del juego está en primer plano.
 
+Si dejan de llegar fotogramas durante una sesión, la app pide a la Xbox que vuelva a enviar un fotograma completo. **Recuperar imagen** permite repetir la solicitud y anunciar de nuevo la resolución desde la misma sesión.
+
 Cada sesión empieza con **Máxima · 1440p** si no eliges otra resolución. Puedes seleccionar **1080p** o **720p** antes de conectar o durante la partida. La app pide los perfiles de mayor calidad disponibles para cada opción y no impone un límite de bitrate. La Xbox ajusta el flujo a la escena y al enlace. La barra muestra la resolución realmente recibida.
 
 **Test de velocidad** abre una sesión si hace falta y mide unos 10 segundos del flujo entre la Xbox y el Mac. Muestra la velocidad media de bajada y subida, el pico de bajada y el ping medio. Si WebRTC ofrece una estimación de capacidad de bajada, aparece por separado. El test usa el tráfico de la partida como muestra, por lo que el resultado varía con la escena y puede quedar por debajo de la capacidad total de la red.

@@ -24,6 +24,7 @@ final class RemoteSession: ObservableObject {
     @Published private(set) var activity = LinkActivity()
     @Published private(set) var resolution: StreamResolution
     @Published private(set) var receivedSize: VideoSize?
+    @Published private(set) var videoStatus = VideoRecovery.Status.waiting
     @Published private(set) var speedTest = SpeedTestState.idle
     @Published var dialog: ConsoleDialog?
 
@@ -51,6 +52,7 @@ final class RemoteSession: ObservableObject {
     private var hasPlayed = false
     private var measurement: LANSpeedTest?
     private var firstSpeedTestSample: TimeInterval?
+    private var videoRecovery = VideoRecovery()
 
     init(console: XboxConsole, account: XboxAccount, address: LANAddress?, resolution: StreamResolution) {
         self.console = console
@@ -72,6 +74,14 @@ final class RemoteSession: ObservableObject {
         guard isPlaying, !speedTest.isRunning, resolution != value else { return }
         resolution = value
         peer?.requestResolution(value)
+    }
+
+    func retryVideo() {
+        guard isPlaying, let peer else { return }
+        videoRecovery.retry(at: ProcessInfo.processInfo.systemUptime)
+        videoStatus = .waiting
+        peer.requestResolution(resolution)
+        peer.requestKeyframe()
     }
 
     func startSpeedTest() {
@@ -201,6 +211,16 @@ final class RemoteSession: ObservableObject {
                 hasPlayed = true
                 activity = endpoint.activity(since: previous)
                 receivedSize = endpoint.videoSize
+                if videoRecovery.observe(endpoint.video, at: endpoint.timestamp) { peer.requestKeyframe() }
+                if videoStatus != videoRecovery.status {
+                    videoStatus = videoRecovery.status
+                    switch videoStatus {
+                    case .waiting: break
+                    case .playing: connectionEvent("Xbox video frame decoded")
+                    case .stalled(let hasVideoPackets):
+                        connectionEvent(hasVideoPackets ? "Video RTP present but no new decoded frames" : "No new Xbox video RTP received")
+                    }
+                }
                 updateSpeedTest(with: endpoint)
                 previous = endpoint
                 let next = State.playing(endpoint.address)
@@ -217,6 +237,8 @@ final class RemoteSession: ObservableObject {
                     state = .connecting("Volviendo a comprobar la ruta LAN…")
                     activity = LinkActivity()
                     receivedSize = nil
+                    videoRecovery = VideoRecovery()
+                    videoStatus = .waiting
                     interruptSpeedTest("Se interrumpió la conexión durante la prueba.")
                     video = nil
                     audioTrack?.isEnabled = false
@@ -307,6 +329,7 @@ final class RemoteSession: ObservableObject {
         video = nil
         activity = LinkActivity()
         receivedSize = nil
+        videoStatus = .waiting
         interruptSpeedTest("La sesión terminó antes de completar la prueba.")
         dialog = nil
         peer?.close()
