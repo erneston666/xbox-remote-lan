@@ -1,5 +1,7 @@
 # Guía para portar Xbox Remote LAN a Windows
 
+El port experimental está en el repositorio. Para continuar desde el estado actual, consulta la [entrega de Windows](windows-handoff.md) y las [instrucciones de compilación](../windows/README.md).
+
 El objetivo es una app de escritorio nativa de Windows para jugar en una Xbox Series S propia desde la misma red. El cliente de macOS 0.1.3, en el commit `9fe5a3a`, es la referencia de comportamiento y protocolo. Añade el proyecto de Windows en `windows/` dentro del mismo repositorio y conserva el cliente de macOS.
 
 ## Para empezar en el PC

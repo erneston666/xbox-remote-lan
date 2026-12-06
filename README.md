@@ -4,6 +4,8 @@ Cliente nativo de macOS para jugar en remoto desde tu propia Xbox Series S. Mues
 
 Esta versión es una alfa. Usa Internet para iniciar sesión en Microsoft y abrir cada sesión de Remote Play con Xbox. Antes de mostrar el juego, verifica que WebRTC haya seleccionado una ruta directa por la LAN. El inicio de una sesión sin Internet y la continuidad tras cortar Internet están pendientes de validar en una Series S física.
 
+El cliente experimental para Windows está en [windows/](windows/README.md). La [entrega para la próxima sesión](docs/windows-handoff.md) recoge las pruebas y los problemas abiertos de vídeo, mando y DLSS 5.
+
 ## Preparar la consola y el Mac
 
 1. En la Xbox, abre **Configuración → Dispositivos y conexiones → Funciones remotas** y activa las funciones remotas.

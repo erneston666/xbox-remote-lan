@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'self'; worker-src 'self'; style-src 'unsafe-inline'; media-src blob:">
+<title>Juego remoto</title>
+<style>
+body { margin: 0; background: #101010; }
+video, #fg-output { position: absolute; inset: 0; width: 100vw; height: 100vh; object-fit: contain; visibility: hidden; filter: var(--image-filter, none); }
+#fg-output { background: #101010; }
+</style>
+<video autoplay playsinline muted></video>
+<canvas id="fg-output"></canvas>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+    <filter id="image-channels" color-interpolation-filters="sRGB">
+        <feComponentTransfer>
+            <feFuncR id="image-red" type="linear" slope="1"/>
+            <feFuncG id="image-green" type="linear" slope="1"/>
+            <feFuncB id="image-blue" type="linear" slope="1"/>
+        </feComponentTransfer>
+    </filter>
+</svg>
+<script>
+"use strict";
+const bridge = window.chrome.webview;
+const video = document.querySelector("video");
+const fgOutput = document.querySelector("#fg-output");
+const fgCapture = document.createElement("canvas");
+const fgCaptureContext = fgCapture.getContext("2d", { willReadFrequently: true, alpha: false });
+const fgOutputContext = fgOutput.getContext("2d", { alpha: false });
+const encode = new TextEncoder();
+const decode = new TextDecoder();
+let peer, channels, stream, candidates, resolution, manual, acknowledged, authorized, inputReady;
+let firstFrame = false;
+let presentedFrames = 0;
+let originalPresented = 0;
+let generation = 0;
+let lastKeyframeRequest = 0;
+let negotiatedVideo = [];
+let encodedWorker;
+let encodedEnabled = false;
+let h264Payloads = [];
+let fgBuffer, fgInputBytes, fgOutputBytes, fgEffectId, fgUpscale, fgSlot, fgMultiplier, fgInterval, fgPreviousTime, fgBusy, fgShowing;
+let fgOriginalPixels, fgPresentation = 0;
+
+bridge.addEventListener("sharedbufferreceived", event => {
+    stopFg();
+    const { id, width, height, outputWidth, outputHeight, multiplier, upscale } = event.additionalData;
+    const incoming = event.getBuffer();
+    const inputBytes = width * height * 4;
+    const outputBytes = outputWidth * outputHeight * 4;
+    if (!Number.isInteger(id) || ![1, 2, 3, 4].includes(multiplier) || (!upscale && multiplier === 1) ||
+        incoming.byteLength !== 2 * (inputBytes + outputBytes * (upscale ? multiplier : multiplier - 1)) ||
+        width !== video.videoWidth || height !== video.videoHeight) {
+        bridge.releaseBuffer(incoming);
+        notify("fgFailed", { id });
+        return;
+    }
+    fgBuffer = incoming;
+    fgEffectId = id;
+    fgUpscale = upscale;
+    fgMultiplier = multiplier;
+    fgInputBytes = inputBytes;
+    fgOutputBytes = outputBytes;
+    fgCapture.width = width;
+    fgCapture.height = height;
+    fgOutput.width = outputWidth;
+    fgOutput.height = outputHeight;
+    fgSlot = -1;
+});
+
+function stopFg() {
+    if (fgBuffer) bridge.releaseBuffer(fgBuffer);
+    fgBuffer = undefined;
+    fgPreviousTime = undefined;
+    fgOriginalPixels = undefined;
+    fgPresentation++;
+    fgBusy = fgShowing = false;
+    if (fgOutput) fgOutput.style.visibility = "hidden";
+}
+
+function captureFg(now) {
+    if (!fgBuffer || fgBusy || video.style.visibility !== "visible") return;
+    if (fgCapture.width !== video.videoWidth || fgCapture.height !== video.videoHeight) {
+        stopFg();
+        return;
+    }
+    fgCaptureContext.drawImage(video, 0, 0);
+    const incoming = fgCaptureContext.getImageData(0, 0, fgCapture.width, fgCapture.height).data;
+    let sceneChanged = false;
+    if (fgSlot >= 0) {
+        const previous = new Uint8Array(fgBuffer, fgSlot * fgInputBytes, fgInputBytes);
+        let difference = 0, samples = 0;
+        for (let i = 0; i < incoming.length; i += 4092) {
+            difference += Math.abs(incoming[i] - previous[i]) + Math.abs(incoming[i + 1] - previous[i + 1])
+                + Math.abs(incoming[i + 2] - previous[i + 2]);
+            samples += 3;
+            if (!fgUpscale && difference > 1800) break;
+        }
+        if (!fgUpscale && difference <= samples * 0.6) return;
+        sceneChanged = fgUpscale && difference > samples * 45;
+    }
+    const next = fgSlot === 0 ? 1 : 0;
+    new Uint8Array(fgBuffer, next * fgInputBytes, fgInputBytes).set(incoming);
+    fgOriginalPixels = fgUpscale ? undefined : incoming;
+    const ready = fgSlot >= 0;
+    fgSlot = next;
+    const elapsed = now - (fgPreviousTime ?? now);
+    fgInterval = Math.min(66, Math.max(8, elapsed));
+    fgPreviousTime = now;
+    if (ready || fgUpscale) {
+        fgBusy = true;
+        notify("fgFrame", { id: fgEffectId, slot: fgSlot, reset: !ready || sceneChanged || elapsed > 120 });
+    }
+}
+
+function presentFg({ id, interpolated }) {
+    const buffer = fgBuffer;
+    if (!buffer || !fgBusy || fgEffectId !== id) return;
+    const original = fgOriginalPixels;
+    const upscale = fgUpscale;
+    const outputBytes = fgOutputBytes;
+    const output = 2 * fgInputBytes + fgSlot * (upscale ? fgMultiplier : fgMultiplier - 1) * outputBytes;
+    const multiplier = interpolated ? fgMultiplier : 1;
+    const originalIndex = fgMultiplier - 1;
+    const interval = fgInterval / multiplier;
+    const presentation = ++fgPresentation;
+    let start, last = -1;
+    fgBusy = false;
+    requestAnimationFrame(function draw(now) {
+        if (fgBuffer !== buffer || fgPresentation !== presentation || video.style.visibility !== "visible") return;
+        start ??= now;
+        const index = Math.min(multiplier - 1, Math.floor((now - start + 0.5) / interval));
+        if (index > last) {
+            const lastFrame = index === multiplier - 1;
+            const pixels = lastFrame && !upscale ? original : new Uint8ClampedArray(buffer,
+                output + (lastFrame ? originalIndex : index) * outputBytes, outputBytes);
+            fgOutputContext.putImageData(new ImageData(pixels, fgOutput.width, fgOutput.height), 0, 0);
+            fgOutput.style.visibility = "visible";
+            fgShowing = true;
+            presentedFrames++;
+            last = index;
+        }
+        if (last < multiplier - 1) requestAnimationFrame(draw);
+    });
+}
+
+function imageSettings(value) {
+    const clamp = (number, min, max, fallback) => Number.isFinite(number) ? Math.min(max, Math.max(min, number)) : fallback;
+    const filters = [];
+    const add = (name, setting, unit, neutral) => {
+        if (setting !== neutral) filters.push(name + "(" + setting + unit + ")");
+    };
+    add("brightness", clamp(value.Brightness, 50, 150, 100), "%", 100);
+    add("contrast", clamp(value.Contrast, 50, 150, 100), "%", 100);
+    add("saturate", clamp(value.Saturation, 0, 200, 100), "%", 100);
+    add("hue-rotate", clamp(value.Hue, -180, 180, 0), "deg", 0);
+    const gains = ["Red", "Green", "Blue"].map(channel => clamp(value[channel], 50, 150, 100));
+    if (gains.some(gain => gain !== 100)) {
+        ["red", "green", "blue"].forEach((channel, index) => {
+            document.getElementById("image-" + channel).setAttribute("slope", gains[index] / 100);
+        });
+        filters.push("url(#image-channels)");
+    }
+    document.documentElement.style.setProperty("--image-filter", filters.join(" ") || "none");
+}
+
+function send(channel, message) {
+    if (channels?.[channel]?.readyState === "open")
+        channels[channel].send(typeof message === "object" && !(message instanceof Uint8Array)
+            ? encode.encode(JSON.stringify(message)) : message);
+}
+
+function notify(event, data) { bridge.postMessage({ event, data }); }
+
+function message(target, content) {
+    send("message", { type: "Message", target, content: JSON.stringify(content), id: crypto.randomUUID(), cv: "" });
+}
+
+function dimensions() {
+    const { Width: w, Height: h } = resolution;
+    message("/streaming/characteristics/dimensionschanged", {
+        horizontal: w, vertical: h, preferredWidth: w, preferredHeight: h,
+        safeAreaLeft: 0, safeAreaTop: 0, safeAreaRight: w, safeAreaBottom: h, supportsCustomResolution: true
+    });
+}
+
+function requestResolution() {
+    send("control", { message: "userRequestedResolutionUpdate", resolutionAlias: resolution.Alias });
+    requestKeyframe();
+}
+
+function requestKeyframe() {
+    lastKeyframeRequest = performance.now();
+    send("control", { message: "videoKeyframeRequested", ifrRequested: true });
+}
+
+function videoCodecs(sdp) {
+    const videoSection = sdp.split(/(?=^m=)/m).find(section => section.startsWith("m=video "));
+    if (!videoSection) return [];
+    const payloads = new Set(videoSection.split(/\r?\n/, 1)[0].trim().split(/\s+/).slice(3));
+    return [...videoSection.matchAll(/^a=rtpmap:(\d+) ([\w-]+)\/\d+/gmi)]
+        .filter(match => payloads.has(match[1])).map(match => match[2]);
+}
+
+function prepareInput() {
+    if (!acknowledged || channels.control.readyState !== "open") return;
+    if (!authorized) {
+        authorized = true;
+        send("control", { message: "authorizationRequest", accessKey: "4BDB3609-C1F1-4195-9B37-FEFF45DA8B8E" });
+        send("control", { message: "gamepadChanged", gamepadIndex: 0, wasAdded: true });
+        requestResolution();
+    }
+    if (channels.input.readyState === "open" && !inputReady) {
+        inputReady = true;
+        notify("inputReady");
+    }
+}
+
+function complete(id, content) {
+    send("message", { type: "TransactionComplete", content: JSON.stringify(content), id, cv: "" });
+}
+
+function receiveMessage(event) {
+    let data;
+    try { data = JSON.parse(typeof event.data === "string" ? event.data : decode.decode(event.data)); }
+    catch { return; }
+    if (data.type === "HandshakeAck" && !acknowledged) {
+        acknowledged = true;
+        prepareInput();
+        message("/streaming/systemUi/configuration", { version: [0, 2, 0], systemUis: [] });
+        message("/streaming/properties/clientappinstallidchanged", { clientAppInstallId: "c97d7ee0-73b2-4239-bf1d-9d805a338429" });
+        message("/streaming/characteristics/orientationchanged", { orientation: 0 });
+        message("/streaming/characteristics/touchinputenabledchanged", { touchInputEnabled: false });
+        message("/streaming/characteristics/clientdevicecapabilities", {});
+        dimensions();
+    } else if (typeof data.target === "string" &&
+        (data.target === "/streaming/touchcontrols" || data.target.startsWith("/streaming/touchcontrols/"))) {
+        if (data.type === "TransactionStart")
+            send("message", { type: "ReceiverCancel", id: data.id, cv: "" });
+    } else if (data.target === "/streaming/sessionLifetimeManagement/serverInitiatedDisconnect") {
+        complete(data.id, "");
+        notify("disconnected");
+    } else if (data.target === "/streaming/systemUi/messages/ShowMessageDialog") {
+        try { notify("dialog", { id: data.id, content: JSON.parse(data.content) }); }
+        catch { complete(data.id, { Result: 0 }); }
+    }
+}
+
+function gate(enabled) {
+    video.style.visibility = enabled ? "visible" : "hidden";
+    video.muted = !enabled;
+    if (!enabled) {
+        setEncodedExport(false);
+        if (fgOutput) fgOutput.style.visibility = "hidden";
+        fgShowing = false;
+    }
+}
+
+function setEncodedExport(enabled) {
+    if (!encodedWorker || encodedEnabled === enabled) return;
+    encodedEnabled = enabled;
+    encodedWorker.postMessage({ enabled, h264: h264Payloads });
+    if (enabled && authorized) requestKeyframe();
+}
+
+function close() {
+    generation++;
+    gate(false);
+    stopFg();
+    encodedEnabled = false;
+    h264Payloads = [];
+    if (authorized)
+        send("control", { message: "gamepadChanged", gamepadIndex: 0, wasAdded: false });
+    for (const channel of Object.values(channels ?? {})) channel.close();
+    peer?.close();
+    encodedWorker?.terminate();
+    encodedWorker = undefined;
+    peer = null;
+    video.srcObject = null;
+    firstFrame = false;
+    presentedFrames = 0;
+    originalPresented = 0;
+}
+
+async function offer(options) {
+    close();
+    const current = generation;
+    resolution = options.resolution;
+    manual = options.manual;
+    acknowledged = authorized = inputReady = false;
+    const connection = new RTCPeerConnection({ iceServers: [], bundlePolicy: "max-bundle", rtcpMuxPolicy: "require" });
+    peer = connection;
+    channels = {};
+    candidates = [];
+    stream = new MediaStream();
+    video.srcObject = stream;
+    video.requestVideoFrameCallback(function frame(now, metadata) {
+        if (current !== generation) return;
+        firstFrame = true;
+        if (!fgShowing)
+            presentedFrames += metadata.presentedFrames - originalPresented;
+        originalPresented = metadata.presentedFrames;
+        try { captureFg(now); }
+        catch {
+            stopFg();
+            notify("fgFailed", { id: fgEffectId });
+        }
+        video.requestVideoFrameCallback(frame);
+    });
+    connection.ontrack = ({ track }) => { if (current === generation) stream.addTrack(track); };
+    connection.oniceconnectionstatechange = () => {
+        if (current === generation && ["disconnected", "closed", "failed"].includes(connection.iceConnectionState)) {
+            gate(false);
+            notify("routeLost");
+        }
+    };
+    connection.onicecandidate = ({ candidate }) => {
+        if (current === generation && candidate?.protocol === "udp" && candidate.type === "host")
+            candidates.push(candidate.toJSON());
+    };
+    connection.addTransceiver("audio", { direction: "recvonly" });
+    const videoTransceiver = connection.addTransceiver("video", { direction: "recvonly" });
+    const receiver = videoTransceiver.receiver;
+    if (options.exportEncoded && typeof RTCRtpScriptTransform === "function") {
+        const worker = encodedWorker = new Worker(new URL("EncodedVideo.js", location.href));
+        receiver.transform = new RTCRtpScriptTransform(worker);
+        worker.onmessage = ({ data }) => {
+            if (current !== generation || !encodedEnabled) return;
+            const bytes = new Uint8Array(data.data);
+            const chunks = [];
+            for (let index = 0; index < bytes.length; index += 8192)
+                chunks.push(String.fromCharCode(...bytes.subarray(index, index + 8192)));
+            notify("encodedFrame", { timestamp: data.timestamp, key: data.key, payload: btoa(chunks.join("")) });
+        };
+    }
+    const codecs = RTCRtpReceiver.getCapabilities("video")?.codecs ?? [];
+    const h264 = codecs.filter(codec => codec.mimeType.toLowerCase() === "video/h264");
+    if (!h264.length) throw new Error("H264");
+    if (options.h264Only) videoTransceiver.setCodecPreferences(h264);
+    for (const [name, protocol] of Object.entries({ control: "controlV1", input: "1.0", message: "messageV1", chat: "chatV1" })) {
+        const channel = channels[name] = connection.createDataChannel(name, { ordered: true, protocol });
+        channel.binaryType = "arraybuffer";
+    }
+    channels.message.onopen = () => send("message", {
+        type: "Handshake", version: "messageV1", id: "be0bfc6d-1e83-4c8a-90ed-fa8601c5a179", cv: "0"
+    });
+    channels.message.onmessage = receiveMessage;
+    channels.control.onopen = channels.input.onopen = prepareInput;
+    const local = await connection.createOffer();
+    const sdp = local.sdp.replace(/useinbandfec=1(?!;stereo=)/g, "useinbandfec=1;stereo=1");
+    await connection.setLocalDescription({ type: "offer", sdp });
+    return sdp;
+}
+
+function privateIpv4(address) {
+    if (typeof address !== "string") return false;
+    const parts = address.split(".");
+    if (parts.length !== 4 || !parts.every(part => /^(0|[1-9]\d{0,2})$/.test(part) && +part <= 255)) return false;
+    const [a, b] = parts.map(Number);
+    return a === 10 || a === 172 && b >= 16 && b <= 31 || a === 192 && b === 168;
+}
+
+async function stats() {
+    const connection = peer;
+    const report = await connection.getStats();
+    if (peer !== connection) return null;
+    const transports = Array.from(report.values()).filter(value => value.type === "transport");
+    const inbound = Array.from(report.values())
+        .filter(value => value.type === "inbound-rtp" && value.kind === "video")
+        .sort((left, right) => (right.framesDecoded ?? 0) - (left.framesDecoded ?? 0) ||
+            (right.bytesReceived ?? 0) - (left.bytesReceived ?? 0))[0];
+    const transport = report.get(inbound?.transportId) ?? transports.find(value => value.selectedCandidatePairId);
+    const pair = report.get(transport?.selectedCandidatePairId);
+    const remote = report.get(pair?.remoteCandidateId);
+    const address = remote?.address ?? remote?.ip;
+    const valid = ["connected", "completed"].includes(connection.iceConnectionState) &&
+        remote?.protocol === "udp" && ["host", "prflx"].includes(remote?.candidateType) &&
+        privateIpv4(address) && (!manual || address === manual);
+    if (!valid) {
+        gate(false);
+        return null;
+    }
+    const width = inbound?.frameWidth ?? video.videoWidth;
+    const height = inbound?.frameHeight ?? video.videoHeight;
+    const playing = (firstFrame || inbound?.framesDecoded > 0) && width > 0 && height > 0;
+    if (!playing && authorized && performance.now() - lastKeyframeRequest >= 2500)
+        requestKeyframe();
+    gate(playing);
+    if (playing) video.play().catch(() => {});
+    return {
+        pair: pair.id, address, type: remote.candidateType, protocol: remote.protocol, playing, width, height,
+        received: pair.bytesReceived ?? transport.bytesReceived, sent: pair.bytesSent ?? transport.bytesSent,
+        rtt: pair.currentRoundTripTime, capacity: pair.availableIncomingBitrate,
+        sctp: connection.sctp?.state ?? "unknown",
+        control: channels.control.readyState, message: channels.message.readyState,
+        input: channels.input.readyState, acknowledged, authorized, inputReady,
+        videoPackets: inbound?.packetsReceived ?? 0, videoBytes: inbound?.bytesReceived ?? 0,
+        framesReceived: inbound?.framesReceived, framesDecoded: inbound?.framesDecoded, presentedFrames,
+        dtls: transport.dtlsState ?? "unknown",
+        codec: report.get(inbound?.codecId)?.mimeType ?? "—",
+        negotiatedVideo: [...new Set(negotiatedVideo)].join(", "),
+        videoLost: inbound?.packetsLost,
+        videoRetransmissions: inbound?.retransmittedPacketsReceived,
+        videoKeyframes: inbound?.keyFramesDecoded,
+        videoPli: inbound?.pliCount,
+        videoNack: inbound?.nackCount,
+        videoTrack: connection.getTransceivers().find(t => t.receiver.track.kind === "video")?.currentDirection ?? "unknown"
+    };
+}
+
+const commands = {
+    offer,
+    async answer(sdp) {
+        negotiatedVideo = videoCodecs(sdp);
+        h264Payloads = [...sdp.matchAll(/^a=rtpmap:(\d+) H264\/90000\r?$/gmi)].map(match => Number(match[1]));
+        await peer.setRemoteDescription({ type: "answer", sdp });
+    },
+    async candidates() {
+        const connection = peer;
+        const deadline = performance.now() + 3000;
+        while (connection.iceGatheringState !== "complete" && peer === connection && performance.now() < deadline)
+            await new Promise(resolve => setTimeout(resolve, 50));
+        return [...candidates, { candidate: "a=end-of-candidates", sdpMid: "0", sdpMLineIndex: 0 }];
+    },
+    async remote(candidatesToAdd) {
+        const connection = peer;
+        for (const candidate of candidatesToAdd) {
+            if (peer !== connection) break;
+            try {
+                await connection.addIceCandidate({
+                    candidate: candidate.Sdp, sdpMid: candidate.Mid, sdpMLineIndex: candidate.Index
+                });
+            } catch {
+                // Continue with other valid direct candidates, including the fallback.
+            }
+        }
+    },
+    stats,
+    fgResult: presentFg,
+    imageSettings,
+    fgOff(id) { if (id === fgEffectId) stopFg(); },
+    exportEncoded: setEncodedExport,
+    recoverVideo() {
+        if (!authorized || !acknowledged) return false;
+        dimensions();
+        requestResolution();
+        return true;
+    },
+    resolution(value) { resolution = value; if (acknowledged) dimensions(); if (authorized) requestResolution(); },
+    input(value) { if (inputReady) send("input", Uint8Array.from(atob(value), c => c.charCodeAt(0))); },
+    dialog(value) { complete(value.id, { Result: value.button }); },
+    close
+};
+
+bridge.addEventListener("message", async ({ data }) => {
+    try {
+        const result = await commands[data.command](data.value);
+        if (data.id) bridge.postMessage({ id: data.id, result: result ?? null });
+    } catch {
+        if (data.id) bridge.postMessage({ id: data.id, error: "WebRTC" });
+    }
+});
+notify("ready");
+</script>
+</html>

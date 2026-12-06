@@ -1,0 +1,63 @@
+﻿<Window x:Class="XboxRemoteLAN.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:XboxRemoteLAN"
+        mc:Ignorable="d"
+        xmlns:web="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="Xbox Remote LAN" Height="650" Width="1024" MinWidth="700" MinHeight="450"
+        Loaded="OnLoaded" Closing="OnClosing" Deactivated="OnDeactivated" PreviewKeyDown="WindowKeyDown">
+    <DockPanel x:Name="Layout" Margin="16">
+        <StackPanel x:Name="Controls" DockPanel.Dock="Top" Margin="0,0,0,12">
+            <WrapPanel Margin="0,0,0,8">
+                <Button x:Name="Link" Content="Vincular cuenta Microsoft" Click="LinkClick" Padding="8,5" Margin="0,0,8,0"/>
+                <Button x:Name="Refresh" Content="Actualizar consolas" Click="RefreshClick" Padding="8,5" Margin="0,0,8,0"/>
+                <Button x:Name="Unlink" Content="Cerrar sesión" Click="UnlinkClick" Padding="8,5" Margin="0,0,8,0"/>
+                <Button x:Name="Verify" Content="Abrir Microsoft" Click="VerifyClick" Padding="8,5" Margin="0,0,8,0" Visibility="Collapsed"/>
+                <Button x:Name="CopyCode" Click="CopyCodeClick" Padding="8,5" Visibility="Collapsed"/>
+            </WrapPanel>
+            <WrapPanel Margin="0,0,0,8">
+                <TextBlock Text="Consola" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <ComboBox x:Name="Consoles" Width="210" DisplayMemberPath="Label" SelectionChanged="ConsoleChanged" Margin="0,0,12,0"/>
+                <TextBlock Text="IPv4 opcional" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBox x:Name="Address" Width="125" Margin="0,0,12,0" VerticalContentAlignment="Center" LostKeyboardFocus="SaveAddress"/>
+                <TextBlock Text="Resolución" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <ComboBox x:Name="Resolution" Width="135" DisplayMemberPath="Label" SelectionChanged="ResolutionChanged"/>
+            </WrapPanel>
+            <WrapPanel Margin="0,0,0,8">
+                <Button x:Name="Connect" Content="Conectar" Click="ConnectClick" Padding="8,5" Margin="0,0,8,0"/>
+                <Button x:Name="Test" Content="Test de velocidad" Click="TestClick" Padding="8,5" Margin="0,0,8,0"/>
+                <Button x:Name="Stop" Content="Cancelar" Click="StopClick" Padding="8,5"/>
+                <Button x:Name="Fullscreen" Content="Pantalla completa" Click="FullscreenClick" Padding="8,5" Margin="8,0,0,0"/>
+                <Button x:Name="FrameGenerationButton" Content="NVIDIA FG 2×" Click="FrameGenerationClick"
+                        Padding="8,5" Margin="8,0,0,0" IsEnabled="False" ToolTip="F9"/>
+                <Button x:Name="SuperResolutionButton" Content="DLSS SR 1440p" Click="SuperResolutionClick"
+                        Padding="8,5" Margin="8,0,0,0" IsEnabled="False" ToolTip="F10 · entrada de 1080p"/>
+                <Button x:Name="ImageSettingsButton" Content="Imagen" Click="ImageSettingsClick"
+                        Padding="8,5" Margin="8,0,0,0" ToolTip="F7"/>
+            </WrapPanel>
+            <TextBlock x:Name="Status" TextWrapping="Wrap"/>
+            <TextBlock x:Name="Metrics" TextWrapping="Wrap" Margin="0,4,0,0"/>
+            <TextBlock x:Name="ControllerStatus" TextWrapping="Wrap" Margin="0,4,0,0"/>
+            <TextBlock x:Name="TestStatus" TextWrapping="Wrap" Margin="0,4,0,0"/>
+        </StackPanel>
+        <Grid Background="#101010">
+            <web:WebView2CompositionControl x:Name="Video" Focusable="False" IsHitTestVisible="False"/>
+            <Border x:Name="VideoHud" VerticalAlignment="Top" HorizontalAlignment="Left"
+                    Background="#E6141916" BorderBrush="#FF3A4A3F" BorderThickness="1" CornerRadius="6"
+                    Margin="16" Padding="12,8" Visibility="Collapsed" IsHitTestVisible="False">
+                <StackPanel>
+                    <TextBlock x:Name="EffectsStatus" Text="Vídeo original"
+                               Foreground="#FFBFF28F" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="FrameStats" Text="Entrada — fps  ·  Salida — fps  ·  Ping —"
+                               Foreground="White" FontFamily="Consolas" Margin="0,5,0,0"/>
+                    <TextBlock x:Name="GpuStats" Foreground="White" FontFamily="Consolas" Margin="0,5,0,0"/>
+                </StackPanel>
+            </Border>
+            <Button x:Name="ExitFullscreen" Content="Salir de pantalla completa" Click="FullscreenClick"
+                    VerticalAlignment="Top" HorizontalAlignment="Right" Margin="16" Padding="10,6"
+                    Visibility="Collapsed"/>
+        </Grid>
+    </DockPanel>
+</Window>
